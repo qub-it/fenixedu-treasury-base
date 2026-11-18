@@ -63,19 +63,25 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import com.google.common.collect.Sets;
-import org.fenixedu.treasury.domain.*;
+import org.fenixedu.treasury.domain.Currency;
+import org.fenixedu.treasury.domain.Customer;
+import org.fenixedu.treasury.domain.FinantialEntity;
+import org.fenixedu.treasury.domain.Product;
+import org.fenixedu.treasury.domain.Vat;
 import org.fenixedu.treasury.domain.debt.DebtAccount;
 import org.fenixedu.treasury.domain.event.TreasuryEvent;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.domain.exemption.TreasuryExemption;
 import org.fenixedu.treasury.domain.paymentcodes.MultipleEntriesPaymentCode;
 import org.fenixedu.treasury.domain.sibsonlinepaymentsgateway.MbwayPaymentRequest;
+import org.fenixedu.treasury.dto.document.InvoiceEntryCalculationBean;
 import org.fenixedu.treasury.services.integration.FenixEDUTreasuryPlatformDependentServices;
 import org.fenixedu.treasury.services.integration.TreasuryPlataformDependentServicesFactory;
 import org.fenixedu.treasury.util.TreasuryConstants;
 import org.joda.time.DateTime;
 import org.joda.time.LocalDate;
+
+import com.google.common.collect.Sets;
 
 public abstract class InvoiceEntry extends InvoiceEntry_Base {
 
@@ -321,9 +327,30 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
         }
     }
 
+    public static InvoiceEntryCalculationBean calculateAmountFields(BigDecimal unitAmount, BigDecimal quantity, Vat vat) {
+        BigDecimal rationalVatRate = TreasuryConstants.divide(vat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
+
+        if (TreasuryConstants.isPositive(rationalVatRate)) {
+            int decimalPlacesForNetAmount = Math.max(Math.min(Math.max(unitAmount.scale(), quantity.scale()), 4), 2);
+
+            BigDecimal netAmount = unitAmount.multiply(quantity).setScale(decimalPlacesForNetAmount, );
+            BigDecimal vatAmount = Currency.getValueWithScale(netAmount.multiply(rationalVatRate));
+            BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.add(vatAmount));
+
+            return new InvoiceEntryCalculationBean(unitAmount, quantity, vat, netAmount, vatAmount, amountWithVat);
+        } else {
+            BigDecimal netAmount = Currency.getValueWithScale(unitAmount.multiply(quantity));
+            BigDecimal vatAmount = Currency.getValueWithScale(netAmount.multiply(rationalVatRate));
+            BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.add(vatAmount));
+
+            return new InvoiceEntryCalculationBean(unitAmount, quantity, vat, netAmount, vatAmount, amountWithVat);
+        }
+
+    }
+
     /**
      * This method is overriden in DebitEntry, that take into account the netExemptedAmount
-     * 
+     *
      * @return
      */
     private BigDecimal calculateNetAmount() {
@@ -385,8 +412,8 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
             throw new TreasuryDomainException("error.DebitEntry.overrideCalculatedAmounts.invalid.netAmount");
         }
 
-        if (TreasuryConstants.isLessThan(vatRate, BigDecimal.ZERO)
-                || TreasuryConstants.isGreaterThan(vatRate, TreasuryConstants.HUNDRED_PERCENT)) {
+        if (TreasuryConstants.isLessThan(vatRate, BigDecimal.ZERO) || TreasuryConstants.isGreaterThan(vatRate,
+                TreasuryConstants.HUNDRED_PERCENT)) {
             throw new TreasuryDomainException("error.DebitEntry.overrideCalculatedAmounts.invalid.vatRate");
         }
 
@@ -576,15 +603,16 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
 
         if (result == null && !getAssociatedTreasuryExemptions().isEmpty()) {
             // If exempted totally, fetch the last registered exemption and return the responsible
-            TreasuryExemption t = getAssociatedTreasuryExemptions().stream()
-                    .sorted(TreasuryExemption.COMPARE_BY_CREATION_DATE.reversed()).findFirst().get();
+            TreasuryExemption t =
+                    getAssociatedTreasuryExemptions().stream().sorted(TreasuryExemption.COMPARE_BY_CREATION_DATE.reversed())
+                            .findFirst().get();
 
             result = FenixEDUTreasuryPlatformDependentServices.getVersioningCreationDate(t);
         }
 
         if (result == null && isDebitNoteEntry()) {
-            result = ((DebitEntry) this).getLastAmountsChangeDate() != null ? ((DebitEntry) this)
-                    .getLastAmountsChangeDate() : null;
+            result = ((DebitEntry) this).getLastAmountsChangeDate()
+                    != null ? ((DebitEntry) this).getLastAmountsChangeDate() : null;
         }
 
         if (result == null) {
