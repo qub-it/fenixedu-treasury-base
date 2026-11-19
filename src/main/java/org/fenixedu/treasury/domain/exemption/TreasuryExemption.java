@@ -62,10 +62,10 @@ import org.fenixedu.treasury.domain.debt.DebtAccount;
 import org.fenixedu.treasury.domain.document.CreditEntry;
 import org.fenixedu.treasury.domain.document.DebitEntry;
 import org.fenixedu.treasury.domain.document.FinantialDocumentStateType;
+import org.fenixedu.treasury.domain.document.InvoiceEntry;
 import org.fenixedu.treasury.domain.event.TreasuryEvent;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.services.integration.FenixEDUTreasuryPlatformDependentServices;
-import org.fenixedu.treasury.services.integration.TreasuryPlataformDependentServicesFactory;
 import org.fenixedu.treasury.util.TreasuryConstants;
 import org.joda.time.DateTime;
 
@@ -113,8 +113,7 @@ public class TreasuryExemption extends TreasuryExemption_Base {
         setExemptByPercentage(false);
 
         // Check the scale of netAmountToExempt has at most the decimal places for cents
-        if (netAmountToExempt.scale() > debitEntry.getDebtAccount().getFinantialInstitution().getCurrency()
-                .getDecimalPlacesForCents()) {
+        if (netAmountToExempt.scale() > InvoiceEntry.UNIT_PRICE_SCALE) {
             throw new IllegalStateException("The netAmountToExempt has scale above the currency decimal places for cents");
         }
 
@@ -125,8 +124,7 @@ public class TreasuryExemption extends TreasuryExemption_Base {
 
         checkRules();
 
-        if (getNetAmountToExempt().scale() > getDebitEntry().getDebtAccount().getFinantialInstitution().getCurrency()
-                .getDecimalPlacesForCents()) {
+        if (getNetAmountToExempt().scale() > InvoiceEntry.UNIT_PRICE_SCALE) {
             throw new IllegalStateException("The netAmountToExempt has scale above the currency decimal places for cents");
         }
 
@@ -187,11 +185,11 @@ public class TreasuryExemption extends TreasuryExemption_Base {
     }
 
     public boolean isDeletable() {
-        boolean creditNoteIsPreparing = getCreditEntry() != null
-                && (getCreditEntry().getFinantialDocument() == null || getCreditEntry().getFinantialDocument().isPreparing());
+        boolean creditNoteIsPreparing = getCreditEntry() != null && (getCreditEntry().getFinantialDocument() == null
+                || getCreditEntry().getFinantialDocument().isPreparing());
 
-        boolean debitNoteIsPreparing = getCreditEntry() == null
-                && (getDebitEntry().getFinantialDocument() == null || getDebitEntry().getFinantialDocument().isPreparing());
+        boolean debitNoteIsPreparing = getCreditEntry() == null && (getDebitEntry().getFinantialDocument() == null
+                || getDebitEntry().getFinantialDocument().isPreparing());
 
         return getDebitEntry().isAnnulled() || creditNoteIsPreparing || debitNoteIsPreparing;
     }
@@ -290,11 +288,11 @@ public class TreasuryExemption extends TreasuryExemption_Base {
     }
 
     // @formatter: off
+
     /************
      * SERVICES *
      ************/
     // @formatter: on
-
     public static Stream<TreasuryExemption> findAll() {
         return FenixFramework.getDomainRoot().getTreasuryExemptionsSet().stream();
     }

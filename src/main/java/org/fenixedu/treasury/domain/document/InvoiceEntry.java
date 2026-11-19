@@ -56,6 +56,7 @@ import static org.fenixedu.treasury.util.TreasuryConstants.rationalVatRate;
 import static org.fenixedu.treasury.util.TreasuryConstants.treasuryBundle;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -314,7 +315,7 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
         //
         // TODO: First ensure in all instances that the following verifications are checked
         // then move to InvoiceEntry::checkRules
-        if (getNetAmount().scale() > getDebtAccount().getFinantialInstitution().getCurrency().getDecimalPlacesForCents()) {
+        if (getNetAmount().scale() > UNIT_PRICE_SCALE) {
             throw new IllegalStateException("The netAmount has scale above the currency decimal places for cents");
         }
 
@@ -331,9 +332,11 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
         BigDecimal rationalVatRate = TreasuryConstants.divide(vat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
 
         if (TreasuryConstants.isPositive(rationalVatRate)) {
-            int decimalPlacesForNetAmount = Math.max(Math.min(Math.max(unitAmount.scale(), quantity.scale()), 4), 2);
+            int decimalPlacesForNetAmount =
+                    Math.clamp(Math.max(unitAmount.scale(), quantity.scale()), Currency.EURO_CENTS_DECIMAL_PLACES,
+                            UNIT_PRICE_SCALE);
 
-            BigDecimal netAmount = unitAmount.multiply(quantity).setScale(decimalPlacesForNetAmount, );
+            BigDecimal netAmount = unitAmount.multiply(quantity).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
             BigDecimal vatAmount = Currency.getValueWithScale(netAmount.multiply(rationalVatRate));
             BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.add(vatAmount));
 
@@ -354,10 +357,23 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
      * @return
      */
     private BigDecimal calculateNetAmount() {
-        BigDecimal netAmount = Currency.getValueWithScale(getQuantity().multiply(getAmount()));
-        netAmount = netAmount.subtract(getNetExemptedAmount());
+        BigDecimal rationalVatRate = TreasuryConstants.rationalVatRate(this);
 
-        return netAmount;
+        if (TreasuryConstants.isPositive(rationalVatRate)) {
+            int decimalPlacesForNetAmount =
+                    Math.clamp(Math.max(getAmount().scale(), getQuantity().scale()), Currency.EURO_CENTS_DECIMAL_PLACES,
+                            UNIT_PRICE_SCALE);
+
+            BigDecimal netAmount = getQuantity().multiply(getAmount()).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
+            netAmount = netAmount.subtract(getNetExemptedAmount());
+
+            return netAmount;
+        } else {
+            BigDecimal netAmount = Currency.getValueWithScale(getQuantity().multiply(getAmount()));
+            netAmount = netAmount.subtract(getNetExemptedAmount());
+
+            return netAmount;
+        }
     }
 
     public static Stream<? extends InvoiceEntry> findAll() {
@@ -435,7 +451,7 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
         //
         // TODO: First ensure in all instances that the following verifications are checked
         // then move to InvoiceEntry::checkRules
-        if (getNetAmount().scale() > getDebtAccount().getFinantialInstitution().getCurrency().getDecimalPlacesForCents()) {
+        if (getNetAmount().scale() > UNIT_PRICE_SCALE) {
             throw new IllegalStateException("The netAmount has scale above the currency decimal places for cents");
         }
 
