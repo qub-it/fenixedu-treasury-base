@@ -53,11 +53,17 @@
 package org.fenixedu.treasury.domain.document;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang.StringUtils;
+import org.fenixedu.treasury.domain.Currency;
 import org.fenixedu.treasury.domain.FinantialEntity;
 import org.fenixedu.treasury.domain.FinantialInstitution;
 import org.fenixedu.treasury.domain.FiscalMonth;
@@ -65,8 +71,6 @@ import org.fenixedu.treasury.domain.debt.DebtAccount;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.domain.integration.ERPExportOperation;
 import org.fenixedu.treasury.domain.integration.ERPImportOperation;
-import org.fenixedu.treasury.services.integration.TreasuryPlataformDependentServicesFactory;
-import org.fenixedu.treasury.services.integration.erp.ERPExporterManager;
 import org.fenixedu.treasury.util.TreasuryConstants;
 import org.joda.time.DateTime;
 import org.joda.time.LocalDate;
@@ -215,14 +219,13 @@ public abstract class FinantialDocument extends FinantialDocument_Base {
     // 2026-09-14 (#qubIT-Fenix-9231)
     // Validate consistency of financial entity with series and entries
     private void checkFinantialEntityConsistency() {
-        if (getDocumentNumberSeries().getSeries()
-                .getFinantialEntity() != null && getFinantialEntity() != getDocumentNumberSeries().getSeries()
-                .getFinantialEntity()) {
+        if (getDocumentNumberSeries().getSeries().getFinantialEntity() != null
+                && getFinantialEntity() != getDocumentNumberSeries().getSeries().getFinantialEntity()) {
             throw new TreasuryDomainException("error.FinantialDocument.finantialEntity.series.mismatch");
         }
 
         getFinantialDocumentEntriesSet().forEach(finantialDocumentEntry -> {
-            if(finantialDocumentEntry.getFinantialEntity() != getFinantialEntity()) {
+            if (finantialDocumentEntry.getFinantialEntity() != getFinantialEntity()) {
                 throw new TreasuryDomainException("error.FinantialDocument.finantialEntity.entries.mismatch");
             }
         });
@@ -243,7 +246,7 @@ public abstract class FinantialDocument extends FinantialDocument_Base {
             amount = amount.add(entry.getTotalAmount());
         }
 
-        return getDebtAccount().getFinantialInstitution().getCurrency().getValueWithScale(amount);
+        return Currency.getValueWithScale(amount);
     }
 
     public String getUiTotalAmount() {
@@ -256,7 +259,7 @@ public abstract class FinantialDocument extends FinantialDocument_Base {
             amount = amount.add(entry.getNetAmount());
         }
 
-        return getDebtAccount().getFinantialInstitution().getCurrency().getValueWithScale(amount);
+        return Currency.getValueWithScale(amount);
     }
 
     public String getUiTotalNetAmount() {
@@ -611,7 +614,7 @@ public abstract class FinantialDocument extends FinantialDocument_Base {
 
             documentType = values.get(0);
             seriesNumber = values2.get(0);
-//            documentNumber = values2.get(1);
+            //            documentNumber = values2.get(1);
 
             FinantialDocumentType type = FinantialDocumentType.findByCode(documentType);
 
@@ -666,9 +669,9 @@ public abstract class FinantialDocument extends FinantialDocument_Base {
         super.setCode(code);
 
         // TODO: apply when all finantial documents have code filled
-//        if (FinantialDocument.findByCode(getDebtAccount(), code).count() > 1) {
-//            throw new TreasuryDomainException("error.FinantialDocument.code.must.be.unique");
-//        }
+        //        if (FinantialDocument.findByCode(getDebtAccount(), code).count() > 1) {
+        //            throw new TreasuryDomainException("error.FinantialDocument.code.must.be.unique");
+        //        }
     }
 
     public static Stream<FinantialDocument> findByCode(String code) {

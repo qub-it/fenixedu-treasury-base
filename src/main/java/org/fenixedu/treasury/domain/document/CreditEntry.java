@@ -179,6 +179,10 @@ public class CreditEntry extends CreditEntry_Base {
         if (getDebitEntry() != null && getDebitEntry().getFinantialEntity() != getFinantialEntity()) {
             throw new TreasuryDomainException("error.CreditEntry.finantialEntity.debitEntry.mismatch");
         }
+
+        if (getDebitEntry() != null) {
+            // DebitEntry.checkDebitEntryNetAmountOrAvailableNetAmountLessThanCent(getDebitEntry());
+        }
     }
 
     public boolean isFromExemption() {
@@ -287,8 +291,8 @@ public class CreditEntry extends CreditEntry_Base {
 
         newCreditEntry.setFromExemption(isFromExemption());
 
-        if (TreasurySettings.getInstance()
-                .isRestrictPaymentMixingLegacyInvoices() && getFinantialDocument().isExportedInLegacyERP()) {
+        if (TreasurySettings.getInstance().isRestrictPaymentMixingLegacyInvoices()
+                && getFinantialDocument().isExportedInLegacyERP()) {
             newCreditEntry.getFinantialDocument().setExportedInLegacyERP(true);
             newCreditEntry.getFinantialDocument().setCloseDate(SAPExporter.ERP_INTEGRATION_START_DATE.minusSeconds(1));
         }

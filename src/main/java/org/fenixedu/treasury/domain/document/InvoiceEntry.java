@@ -61,6 +61,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -282,7 +283,7 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
                 Currency.getValueWithScale(getQuantity().multiply(getAmount())));
     }
 
-    protected void recalculateAmountValues() {
+    protected final void recalculateAmountValues() {
         if (this.getVatRate() == null) {
             this.setVatRate(super.getVat().getTaxRate());
         }
@@ -303,12 +304,10 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
 
         // Amount with VAT with scale of 2, assuming summing two numbers with scale of 2, will result 
         // in a number with scale of 2
-        BigDecimal amountWithVat = netAmount.add(vatAmount);
+        BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.multiply(BigDecimal.ONE.add(rationalVatRate)));
 
         setVatAmount(vatAmount);
-
-        // Set scale of 2, just in case something goes wrong
-        setAmountWithVat(Currency.getValueWithScale(amountWithVat));
+        setAmountWithVat(amountWithVat);
 
         // Ensure the netAmount, vatAmount and amountWithVat have at most the decimal places for cents
         // defined in the currency
@@ -331,24 +330,27 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
     public static InvoiceEntryCalculationBean calculateAmountFields(BigDecimal unitAmount, BigDecimal quantity, Vat vat) {
         BigDecimal rationalVatRate = TreasuryConstants.divide(vat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
 
-        if (TreasuryConstants.isPositive(rationalVatRate)) {
-            int decimalPlacesForNetAmount =
-                    Math.clamp(Math.max(unitAmount.scale(), quantity.scale()), Currency.EURO_CENTS_DECIMAL_PLACES,
-                            UNIT_PRICE_SCALE);
+        Supplier<BigDecimal> netAmountFunc = () -> {
+            if (TreasuryConstants.isPositive(rationalVatRate)) {
+                int decimalPlacesForNetAmount =
+                        Math.clamp(decimalPlaces(unitAmount) + decimalPlaces(quantity), Currency.EURO_CENTS_DECIMAL_PLACES,
+                                UNIT_PRICE_SCALE);
 
-            BigDecimal netAmount = unitAmount.multiply(quantity).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
-            BigDecimal vatAmount = Currency.getValueWithScale(netAmount.multiply(rationalVatRate));
-            BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.add(vatAmount));
+                return unitAmount.multiply(quantity).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
+            } else {
+                return Currency.getValueWithScale(unitAmount.multiply(quantity));
+            }
+        };
 
-            return new InvoiceEntryCalculationBean(unitAmount, quantity, vat, netAmount, vatAmount, amountWithVat);
-        } else {
-            BigDecimal netAmount = Currency.getValueWithScale(unitAmount.multiply(quantity));
-            BigDecimal vatAmount = Currency.getValueWithScale(netAmount.multiply(rationalVatRate));
-            BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.add(vatAmount));
+        BigDecimal netAmount = netAmountFunc.get();
+        BigDecimal vatAmount = Currency.getValueWithScale(netAmount.multiply(rationalVatRate));
+        BigDecimal amountWithVat = Currency.getValueWithScale(netAmount.multiply(BigDecimal.ONE.add(rationalVatRate)));
 
-            return new InvoiceEntryCalculationBean(unitAmount, quantity, vat, netAmount, vatAmount, amountWithVat);
-        }
+        return new InvoiceEntryCalculationBean(unitAmount, quantity, vat, netAmount, vatAmount, amountWithVat);
+    }
 
+    private static int decimalPlaces(BigDecimal value) {
+        return Math.max(0, value.stripTrailingZeros().scale());
     }
 
     /**
@@ -361,13 +363,11 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
 
         if (TreasuryConstants.isPositive(rationalVatRate)) {
             int decimalPlacesForNetAmount =
-                    Math.clamp(Math.max(getAmount().scale(), getQuantity().scale()), Currency.EURO_CENTS_DECIMAL_PLACES,
+                    Math.clamp(decimalPlaces(getAmount()) + decimalPlaces(getQuantity()), Currency.EURO_CENTS_DECIMAL_PLACES,
                             UNIT_PRICE_SCALE);
 
-            BigDecimal netAmount = getQuantity().multiply(getAmount()).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
-            netAmount = netAmount.subtract(getNetExemptedAmount());
-
-            return netAmount;
+            return getQuantity().multiply(getAmount()).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP)
+                    .subtract(getNetExemptedAmount());
         } else {
             BigDecimal netAmount = Currency.getValueWithScale(getQuantity().multiply(getAmount()));
             netAmount = netAmount.subtract(getNetExemptedAmount());

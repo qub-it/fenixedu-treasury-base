@@ -60,7 +60,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.fenixedu.treasury.domain.Currency;
 import org.fenixedu.treasury.domain.FinantialEntity;
 import org.fenixedu.treasury.domain.debt.DebtAccount;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
@@ -122,7 +121,7 @@ public class CreditNote extends CreditNote_Base {
 
         // 2026-09-14 (#qubIT-Fenix-9231)
         // The financial entity must be the same
-        if(getDebitNote() != null && getDebitNote().getFinantialEntity() != getFinantialEntity()) {
+        if (getDebitNote() != null && getDebitNote().getFinantialEntity() != getFinantialEntity()) {
             throw new TreasuryDomainException("error.CreditNote.finantialEntity.debitNote.mismatch");
         }
 
@@ -206,7 +205,9 @@ public class CreditNote extends CreditNote_Base {
         }
 
         return super.getPayorDebtAccount();
-    };
+    }
+
+    ;
 
     public void editPayorDebtAccount(final DebtAccount payorDebtAccount) {
         if (!isPreparing()) {
@@ -221,6 +222,10 @@ public class CreditNote extends CreditNote_Base {
     @Override
     public void closeDocument(boolean markDocumentToExport) {
         if (!TreasuryConstants.isPositive(getTotalNetAmount())) {
+            throw new TreasuryDomainException("error.CreditNote.close.document.with.netAmount.zero.not.supported");
+        }
+
+        if (!TreasuryConstants.isPositive(getTotalAmount())) {
             throw new TreasuryDomainException("error.CreditNote.close.document.with.netAmount.zero.not.supported");
         }
 
@@ -264,8 +269,8 @@ public class CreditNote extends CreditNote_Base {
         documentsBaseList.add(this);
 
         for (CreditEntry entry : getCreditEntriesSet()) {
-            if (entry.getDebitEntry() != null && entry.getDebitEntry().getFinantialDocument() != null
-                    && !entry.getDebitEntry().getFinantialDocument().isPreparing()) {
+            if (entry.getDebitEntry() != null && entry.getDebitEntry().getFinantialDocument() != null && !entry.getDebitEntry()
+                    .getFinantialDocument().isPreparing()) {
                 if (includeAnulledDocuments == true || this.isAnnulled() == false) {
                     if (documentsBaseList.contains(entry.getDebitEntry().getFinantialDocument()) == false) {
                         documentsBaseList.addAll(entry.getDebitEntry().getFinantialDocument()
@@ -294,7 +299,7 @@ public class CreditNote extends CreditNote_Base {
 
     /**
      * This method will annul a credit note if the state is preparing
-     * 
+     *
      * @param reason
      */
     @Atomic
@@ -330,11 +335,8 @@ public class CreditNote extends CreditNote_Base {
             throw new TreasuryDomainException(treasuryBundle("error.FinantialDocumentState.invalid.state.change.request"));
         }
 
-        getCreditEntriesSet().stream()
-                .filter(ce -> ce.getDebitEntry() != null)
-                .filter(ce -> ce.getDebitEntry().isEventAnnuled())
-                .map(ce -> ce.getDebitEntry())
-                .filter(de -> de.getTreasuryEvent() != null && !de.isIncludedInEvent()) //
+        getCreditEntriesSet().stream().filter(ce -> ce.getDebitEntry() != null).filter(ce -> ce.getDebitEntry().isEventAnnuled())
+                .map(ce -> ce.getDebitEntry()).filter(de -> de.getTreasuryEvent() != null && !de.isIncludedInEvent()) //
                 .forEach(ce -> ce.revertEventAnnuled());
 
         checkRules();
