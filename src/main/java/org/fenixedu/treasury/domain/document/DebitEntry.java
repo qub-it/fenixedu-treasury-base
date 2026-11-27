@@ -378,7 +378,7 @@ public class DebitEntry extends DebitEntry_Base {
             throw new TreasuryDomainException("error.DebitEntry.cannot.suspend.and.also.block.academical.acts.on.debt");
         }
 
-        // checkDebitEntryNetAmountOrAvailableNetAmountLessThanCent(this);
+        checkDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(this);
     }
 
     @Override
@@ -1892,14 +1892,15 @@ public class DebitEntry extends DebitEntry_Base {
 
         boolean isAvailableNetAmountPositiveButTotalAmountIsZero =
                 TreasuryConstants.isPositive(availableNetAmountForCredit) && !TreasuryConstants.isPositive(
-                        debitEntry.getTotalAmount().subtract(debitEntry.getTotalCreditedAmountWithVat()));
+                        debitEntry.getAmountWithVat().subtract(debitEntry.getTotalCreditedAmountWithVat()));
 
         return !isAvailableNetAmountPositiveButTotalAmountIsZero;
     }
 
     public static void checkDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(DebitEntry debitEntry) {
         if (isDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(debitEntry)) {
-            throw new TreasuryDomainException("error.DebitEntry.netAmount.or.availableNetAmount.is.less.than.cent");
+            throw new TreasuryDomainException(
+                    "error.DebitEntry.netAmount.is.positive.but.amountWithVat.less.credit.is.not.positive");
         }
     }
 
