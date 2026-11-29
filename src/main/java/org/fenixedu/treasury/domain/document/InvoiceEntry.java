@@ -227,7 +227,7 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
         }
 
         if (getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new TreasuryDomainException("error.FinantialDocumentEntry.quantity.less.than.zero");
+            throw new TreasuryDomainException("error.FinantialDocumentEntry.quantity.equal.or.less.than.zero");
         }
 
         if (getFinantialDocument() != null && !(getFinantialDocument() instanceof Invoice)) {

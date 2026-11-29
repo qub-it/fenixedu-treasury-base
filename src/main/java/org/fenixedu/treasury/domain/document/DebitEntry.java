@@ -378,7 +378,7 @@ public class DebitEntry extends DebitEntry_Base {
             throw new TreasuryDomainException("error.DebitEntry.cannot.suspend.and.also.block.academical.acts.on.debt");
         }
 
-        checkDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(this);
+        checkAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(this);
     }
 
     @Override
@@ -1883,7 +1883,7 @@ public class DebitEntry extends DebitEntry_Base {
         return false;
     }
 
-    public static boolean isDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(DebitEntry debitEntry) {
+    public static boolean isAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(DebitEntry debitEntry) {
         var availableNetAmountForCredit = debitEntry.getAvailableNetAmountForCredit();
 
         // This check if there is less than cents in the availableNetAmount of debit entry, which is positive,
@@ -1897,8 +1897,8 @@ public class DebitEntry extends DebitEntry_Base {
         return !isAvailableNetAmountPositiveButTotalAmountIsZero;
     }
 
-    public static void checkDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(DebitEntry debitEntry) {
-        if (isDebitEntryAvailableNetAmountForCreditAndTotalAmountIsCongruent(debitEntry)) {
+    public static void checkAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(DebitEntry debitEntry) {
+        if (!isAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(debitEntry)) {
             throw new TreasuryDomainException(
                     "error.DebitEntry.netAmount.is.positive.but.amountWithVat.less.credit.is.not.positive");
         }
