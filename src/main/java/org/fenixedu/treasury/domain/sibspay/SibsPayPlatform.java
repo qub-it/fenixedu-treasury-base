@@ -46,7 +46,13 @@ import org.fenixedu.treasury.dto.SettlementNoteBean;
 import org.fenixedu.treasury.dto.forwardpayments.ForwardPaymentStatusBean;
 import org.fenixedu.treasury.dto.sibspay.MbwayMandateBean;
 import org.fenixedu.treasury.services.payments.sibspay.SibsPayAPIService;
-import org.fenixedu.treasury.services.payments.sibspay.model.*;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayCancelMbwayMandateResponse;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayCancellationResponse;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayCreateMbwayMandateResponse;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayGetInquiryMbwayMandateResponse;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayResponseInquiryWrapper;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayReturnCheckout;
+import org.fenixedu.treasury.services.payments.sibspay.model.SibsPayWebhookNotificationWrapper;
 import org.fenixedu.treasury.util.TreasuryConstants;
 import org.joda.time.DateTime;
 import org.joda.time.Duration;
@@ -160,8 +166,9 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
 
             FenixFramework.atomic(() -> fillLogForWebhookNotification(log, bean));
 
-            if(!bean.isOperationSuccess()) {
-                throw new RuntimeException("error.SibsPayPlatform.postProcessMbwayPayment.getPaymentStatusBySibsTransactionId.not.successful");
+            if (!bean.isOperationSuccess()) {
+                throw new RuntimeException(
+                        "error.SibsPayPlatform.postProcessMbwayPayment.getPaymentStatusBySibsTransactionId.not.successful");
             }
 
             if (bean.isPaid()) {
@@ -301,8 +308,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
                 if (e instanceof TreasuryDomainException) {
                     throw (TreasuryDomainException) e;
                 } else {
-                    final String message =
-                            "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor." + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
+                    final String message = "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor."
+                            + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
 
                     throw new TreasuryDomainException(e, message);
                 }
@@ -365,8 +372,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
                 if (e instanceof TreasuryDomainException) {
                     throw (TreasuryDomainException) e;
                 } else {
-                    final String message =
-                            "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor." + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
+                    final String message = "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor."
+                            + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
 
                     throw new TreasuryDomainException(e, message);
                 }
@@ -1077,8 +1084,15 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
 
         try {
             // 1. First check the state of the sibsPaymentRequest in the platform
+
+            // 2026-12-03 (#qubIT-Fenix-10000)
+            //
+            // In SIBS platform, the sibs transaction id of payment request changes after the
+            // request is marked as declined, or when the reference code is expired.
+            // So it is safer to query with the merchant transaction id, instead of sibs transaction id
+            
             SibsPayResponseInquiryWrapper responseInquiryWrapper =
-                    sibsPayService.getPaymentStatusBySibsTransactionId(sibsPaymentRequest.getTransactionId());
+                    sibsPayService.getPaymentStatusByMerchantTransactionId(sibsPaymentRequest.getMerchantTransactionId());
 
             if (responseInquiryWrapper == null) {
                 throw new IllegalStateException("unable to check the payment request status");
@@ -1381,8 +1395,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
                 bean.setTransactionId(inquiryMbwayMandateResponse.getMandate() != null ? inquiryMbwayMandateResponse.getMandate()
                         .getTransactionId() : null);
                 bean.setState(currentMandateState);
-                bean.setPlafond(inquiryMbwayMandateResponse.getMandate()
-                        .getAmountLimit() != null ? inquiryMbwayMandateResponse.getMandate().getAmountLimit().getValue() : null);
+                bean.setPlafond(inquiryMbwayMandateResponse.getMandate().getAmountLimit()
+                        != null ? inquiryMbwayMandateResponse.getMandate().getAmountLimit().getValue() : null);
 
                 bean.setExpirationDate(mbwayMandate.getExpirationDate());
                 if (inquiryMbwayMandateResponse.getMandate().getMandateExpirationDate() != null) {
@@ -1404,8 +1418,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
 
                 // If it is the case then cancel the mandate
                 if (mbwayMandate.getState().isCreated() || mbwayMandate.getState().isWaitingAuthorization()) {
-                    if (new Duration(mbwayMandate.getRequestDate(), new DateTime()).toStandardMinutes()
-                            .getMinutes() > AUTHORIZATION_EXPIRE_TIME_IN_MINUTES) {
+                    if (new Duration(mbwayMandate.getRequestDate(), new DateTime()).toStandardMinutes().getMinutes()
+                            > AUTHORIZATION_EXPIRE_TIME_IN_MINUTES) {
                         bean.setState(MbwayMandateState.NOT_AUTHORIZED);
 
                         return bean;
@@ -1595,8 +1609,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
 
             // If it is the case then cancel the mandate
             if (mbwayMandate.getState().isCreated() || mbwayMandate.getState().isWaitingAuthorization()) {
-                if (new Duration(mbwayMandate.getRequestDate(), new DateTime()).toStandardMinutes()
-                        .getMinutes() > AUTHORIZATION_EXPIRE_TIME_IN_MINUTES) {
+                if (new Duration(mbwayMandate.getRequestDate(), new DateTime()).toStandardMinutes().getMinutes()
+                        > AUTHORIZATION_EXPIRE_TIME_IN_MINUTES) {
                     mbwayMandate.markAsNotAuthorized("authorization time expired");
                 }
             }
@@ -1713,8 +1727,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
                 if (e instanceof TreasuryDomainException) {
                     throw (TreasuryDomainException) e;
                 } else {
-                    final String message =
-                            "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor." + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
+                    final String message = "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor."
+                            + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
 
                     throw new TreasuryDomainException(e, message);
                 }
@@ -1776,8 +1790,8 @@ public class SibsPayPlatform extends SibsPayPlatform_Base
                 if (e instanceof TreasuryDomainException) {
                     throw (TreasuryDomainException) e;
                 } else {
-                    final String message =
-                            "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor." + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
+                    final String message = "error.SibsOnlinePaymentsGatewayPaymentCodeGenerator.generateNewCodeFor."
+                            + (isOnlinePaymentsGatewayException ? "gateway.communication" : "unknown");
 
                     throw new TreasuryDomainException(e, message);
                 }
