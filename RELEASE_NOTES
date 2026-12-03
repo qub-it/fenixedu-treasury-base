@@ -1,3 +1,4 @@
+16.1.6 (03-12-2026)
 - Bug Fix: Use merchantTransactionId to query the reference code state before sending the annulment to Gateway SPG [#qubIT-Fenix-10000]
 
 16.1.5 (26-11-2026)
