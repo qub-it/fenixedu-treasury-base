@@ -207,8 +207,6 @@ public class CreditNote extends CreditNote_Base {
         return super.getPayorDebtAccount();
     }
 
-    ;
-
     public void editPayorDebtAccount(final DebtAccount payorDebtAccount) {
         if (!isPreparing()) {
             throw new TreasuryDomainException("error.CreditNote.edit.not.possible.on.closed.document");

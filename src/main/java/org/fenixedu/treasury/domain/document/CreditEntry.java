@@ -181,7 +181,7 @@ public class CreditEntry extends CreditEntry_Base {
         }
 
         if (getDebitEntry() != null) {
-            DebitEntry.checkAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(getDebitEntry());
+            DebitEntry.checkIfAvailableNetAmountForCreditIsCongruentWithRemainingAmountWithVat(getDebitEntry());
         }
     }
 

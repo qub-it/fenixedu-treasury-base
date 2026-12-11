@@ -332,11 +332,11 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
 
         Supplier<BigDecimal> netAmountFunc = () -> {
             if (TreasuryConstants.isPositive(rationalVatRate)) {
+                BigDecimal netAmount = unitAmount.multiply(quantity);
                 int decimalPlacesForNetAmount =
-                        Math.clamp(decimalPlaces(unitAmount) + decimalPlaces(quantity), Currency.EURO_CENTS_DECIMAL_PLACES,
-                                UNIT_PRICE_SCALE);
+                        Math.clamp(netAmount.scale(), Currency.EURO_CENTS_DECIMAL_PLACES, UNIT_PRICE_SCALE);
 
-                return unitAmount.multiply(quantity).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
+                return netAmount.setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
             } else {
                 return Currency.getValueWithScale(unitAmount.multiply(quantity));
             }
@@ -362,22 +362,17 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
         BigDecimal rationalVatRate = TreasuryConstants.rationalVatRate(this);
 
         if (TreasuryConstants.isPositive(rationalVatRate)) {
-            int decimalPlacesForNetAmount =
-                    Math.clamp(decimalPlaces(getAmount()) + decimalPlaces(getQuantity()), Currency.EURO_CENTS_DECIMAL_PLACES,
-                            UNIT_PRICE_SCALE);
+            BigDecimal netAmount = getQuantity().multiply(getAmount());
+            int decimalPlacesForNetAmount = Math.clamp(netAmount.scale(), Currency.EURO_CENTS_DECIMAL_PLACES, UNIT_PRICE_SCALE);
 
-            return getQuantity().multiply(getAmount()).setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP)
-                    .subtract(getNetExemptedAmount());
+            return netAmount.setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP).subtract(getNetExemptedAmount());
         } else {
-            BigDecimal netAmount = Currency.getValueWithScale(getQuantity().multiply(getAmount()));
-            netAmount = netAmount.subtract(getNetExemptedAmount());
-
-            return netAmount;
+            return Currency.getValueWithScale(getQuantity().multiply(getAmount())).subtract(getNetExemptedAmount());
         }
     }
 
     public static Stream<? extends InvoiceEntry> findAll() {
-        return FinantialDocumentEntry.findAll().filter(f -> f instanceof InvoiceEntry).map(InvoiceEntry.class::cast);
+        return FinantialDocumentEntry.findAll().filter(InvoiceEntry.class::isInstance).map(InvoiceEntry.class::cast);
     }
 
     public Invoice getInvoice() {

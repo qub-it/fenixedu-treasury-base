@@ -378,7 +378,7 @@ public class DebitEntry extends DebitEntry_Base {
             throw new TreasuryDomainException("error.DebitEntry.cannot.suspend.and.also.block.academical.acts.on.debt");
         }
 
-        checkAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(this);
+        checkIfAvailableNetAmountForCreditIsCongruentWithRemainingAmountWithVat(this);
     }
 
     @Override
@@ -1897,7 +1897,7 @@ public class DebitEntry extends DebitEntry_Base {
         return !isAvailableNetAmountPositiveButTotalAmountIsZero;
     }
 
-    public static void checkAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(DebitEntry debitEntry) {
+    public static void checkIfAvailableNetAmountForCreditIsCongruentWithRemainingAmountWithVat(DebitEntry debitEntry) {
         if (!isAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(debitEntry)) {
             throw new TreasuryDomainException(
                     "error.DebitEntry.netAmount.is.positive.but.amountWithVat.less.credit.is.not.positive");
