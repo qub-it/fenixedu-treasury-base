@@ -52,6 +52,8 @@
  */
 package org.fenixedu.treasury.domain.document;
 
+import static org.fenixedu.treasury.util.TreasuryConstants.rationalVatRate;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -564,8 +566,12 @@ public class DebitEntry extends DebitEntry_Base {
             //
             // TODO: First ensure in all instances that the following verifications are checked
             // Then move to DebitEntry::checkRules
-            if (getNetExemptedAmount().scale() > InvoiceEntry.UNIT_PRICE_SCALE) {
-                throw new IllegalStateException("The netExemptedAmount has scale above the currency decimal places for cents");
+            BigDecimal rationalVatRate = TreasuryConstants.divide(getVat().getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
+            int scaleToCheck = TreasuryConstants.isPositive(
+                    rationalVatRate) ? InvoiceEntry.UNIT_PRICE_SCALE : getDebtAccount().getFinantialInstitution().getCurrency()
+                    .getDecimalPlacesForCents();
+            if (getNetExemptedAmount().scale() > scaleToCheck) {
+                throw new TreasuryDomainException("error.TreasuryExemption.invalid.netExemptedAmount.scale");
             }
 
             if (getTreasuryEvent() != null) {
@@ -1511,7 +1517,7 @@ public class DebitEntry extends DebitEntry_Base {
         return null;
     }
 
-    // 2023-12-10: This consumers allows to establish the relation connections when
+    // 2023-12-10: These consumers allows to establish the relation connections when
     // splitting a debit entry. This should be registered in other modules than treasury
     private static List<BiConsumer<DebitEntry, DebitEntry>> CONNECT_RELATIONS_WHEN_SPLITTING_DEBIT_ENTRY_CONSUMERS_LIST =
             new ArrayList<>();
@@ -1571,17 +1577,22 @@ public class DebitEntry extends DebitEntry_Base {
 
         BigDecimal amountWithVatOfCurrentDebitEntry = getTotalAmount().subtract(withAmountWithVatOfNewDebitEntry);
 
+        BigDecimal rationalVatRate = TreasuryConstants.divide(getVat().getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
+        int scaleToUse = TreasuryConstants.isPositive(
+                rationalVatRate) ? InvoiceEntry.UNIT_PRICE_SCALE : getDebtAccount().getFinantialInstitution().getCurrency()
+                .getDecimalPlacesForCents();
+
         BigDecimal netAmountOfNewDebitEntry = Currency.getValueWithScale(
                 TreasuryConstants.divide(withAmountWithVatOfNewDebitEntry,
-                        BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))));
+                        BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))), scaleToUse);
 
         BigDecimal netAmountOfCurrentDebitEntry = Currency.getValueWithScale(
                 TreasuryConstants.divide(amountWithVatOfCurrentDebitEntry,
-                        BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))));
+                        BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))), scaleToUse);
 
         Map<TreasuryExemption, BigDecimal> exemptionsNetAmountForNewDebitEntryMap = getTreasuryExemptionsSet().stream().collect(
                 Collectors.toMap(Function.identity(),
-                        e -> Currency.getValueWithScale(e.getNetExemptedAmount().multiply(totalAmountRatio))));
+                        e -> Currency.getValueWithScale(e.getNetExemptedAmount().multiply(totalAmountRatio), scaleToUse)));
 
         Map<TreasuryExemption, BigDecimal> exemptionsNetAmountForCurrentDebitEntryMap = getTreasuryExemptionsSet().stream()
                 .collect(Collectors.toMap(Function.identity(),
@@ -1647,7 +1658,7 @@ public class DebitEntry extends DebitEntry_Base {
 
         setAmount(unitAmountForCurrentDebitEntry);
         setNetAmount(netAmountOfCurrentDebitEntry);
-        setVatAmount(amountWithVatOfCurrentDebitEntry.subtract(netAmountOfCurrentDebitEntry));
+        setVatAmount(Currency.getValueWithScale(netAmountOfCurrentDebitEntry.multiply(rationalVatRate(this))));
         setAmountWithVat(amountWithVatOfCurrentDebitEntry);
 
         // The method InvoiceEntry::recalculateAmountValues will not be called
@@ -1699,6 +1710,9 @@ public class DebitEntry extends DebitEntry_Base {
         // The new partitioned new debit entry must be in the same payment groups
         // of the old debit entry
         getPaymentInvoiceEntriesGroupsSet().forEach(g -> g.addInvoiceEntries(newDebitEntry));
+
+        checkRules();
+        newDebitEntry.checkRules();
 
         return newDebitEntry;
     }
@@ -1900,7 +1914,7 @@ public class DebitEntry extends DebitEntry_Base {
     public static void checkIfAvailableNetAmountForCreditIsCongruentWithRemainingAmountWithVat(DebitEntry debitEntry) {
         if (!isAvailableNetAmountForCreditCongruentWithRemainingAmountWithVat(debitEntry)) {
             throw new TreasuryDomainException(
-                    "error.DebitEntry.netAmount.is.positive.but.amountWithVat.less.credit.is.not.positive");
+                    "error.DebitEntry.availableNetAmount.is.positive.but.remainingAmountWithVat.less.credit.is.not.positive");
         }
     }
 

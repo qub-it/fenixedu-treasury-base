@@ -334,7 +334,7 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
             if (TreasuryConstants.isPositive(rationalVatRate)) {
                 BigDecimal netAmount = unitAmount.multiply(quantity);
                 int decimalPlacesForNetAmount =
-                        Math.clamp(netAmount.scale(), Currency.EURO_CENTS_DECIMAL_PLACES, UNIT_PRICE_SCALE);
+                        Math.clamp(decimalPlaces(netAmount), Currency.EURO_CENTS_DECIMAL_PLACES, UNIT_PRICE_SCALE);
 
                 return netAmount.setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP);
             } else {
@@ -363,7 +363,8 @@ public abstract class InvoiceEntry extends InvoiceEntry_Base {
 
         if (TreasuryConstants.isPositive(rationalVatRate)) {
             BigDecimal netAmount = getQuantity().multiply(getAmount());
-            int decimalPlacesForNetAmount = Math.clamp(netAmount.scale(), Currency.EURO_CENTS_DECIMAL_PLACES, UNIT_PRICE_SCALE);
+            int decimalPlacesForNetAmount =
+                    Math.clamp(decimalPlaces(netAmount), Currency.EURO_CENTS_DECIMAL_PLACES, UNIT_PRICE_SCALE);
 
             return netAmount.setScale(decimalPlacesForNetAmount, RoundingMode.HALF_UP).subtract(getNetExemptedAmount());
         } else {

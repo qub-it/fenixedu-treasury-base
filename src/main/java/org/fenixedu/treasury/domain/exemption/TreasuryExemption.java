@@ -112,9 +112,15 @@ public class TreasuryExemption extends TreasuryExemption_Base {
          */
         setExemptByPercentage(false);
 
-        // Check the scale of netAmountToExempt has at most the decimal places for cents
-        if (netAmountToExempt.scale() > InvoiceEntry.UNIT_PRICE_SCALE) {
-            throw new IllegalStateException("The netAmountToExempt has scale above the currency decimal places for cents");
+        // Check the scale of netAmountToExempt has at most the decimal places for cents if the tax rate is zero, otherwise accept
+        // up to InvoiceEntry.UNIT_PRICE_SCALE decimal places
+        BigDecimal rationalVatRate =
+                TreasuryConstants.divide(debitEntry.getVat().getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
+        int scaleToCheck =
+                TreasuryConstants.isPositive(rationalVatRate) ? InvoiceEntry.UNIT_PRICE_SCALE : debitEntry.getDebtAccount()
+                        .getFinantialInstitution().getCurrency().getDecimalPlacesForCents();
+        if (netAmountToExempt.scale() > scaleToCheck) {
+            throw new TreasuryDomainException("error.TreasuryExemption.invalid.netExemptedAmount.scale");
         }
 
         setNetAmountToExempt(netAmountToExempt);
@@ -124,8 +130,8 @@ public class TreasuryExemption extends TreasuryExemption_Base {
 
         checkRules();
 
-        if (getNetAmountToExempt().scale() > InvoiceEntry.UNIT_PRICE_SCALE) {
-            throw new IllegalStateException("The netAmountToExempt has scale above the currency decimal places for cents");
+        if (getNetAmountToExempt().scale() > scaleToCheck) {
+            throw new TreasuryDomainException("error.TreasuryExemption.invalid.netExemptedAmount.scale");
         }
 
         getDebitEntry().exempt(this);
@@ -208,6 +214,7 @@ public class TreasuryExemption extends TreasuryExemption_Base {
         super.deleteDomainObject();
     }
 
+    // TODO This should be called #revertAndDeleteExemption
     @Atomic
     public void revertExemption() {
 

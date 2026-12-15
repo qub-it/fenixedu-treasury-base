@@ -3,6 +3,7 @@ package org.fenixedu.treasury.domain.exemption;
 import java.math.BigDecimal;
 
 import org.fenixedu.treasury.domain.document.CreditEntry;
+import org.fenixedu.treasury.domain.document.InvoiceEntry;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.util.TreasuryConstants;
 
@@ -48,7 +49,14 @@ public class CreditTreasuryExemption extends CreditTreasuryExemption_Base {
             throw new TreasuryDomainException("error.CreditTreasuryExemption.creditedNetExemptedAmount.required");
         }
 
-        if (!TreasuryConstants.isPositive(getCreditedNetExemptedAmount()) || getCreditedNetExemptedAmount().scale() > 2) {
+        BigDecimal rationalVatRate =
+                TreasuryConstants.divide(getCreditEntry().getVat().getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
+        int scaleToValidate =
+                TreasuryConstants.isPositive(rationalVatRate) ? InvoiceEntry.UNIT_PRICE_SCALE : getCreditEntry().getDebtAccount()
+                        .getFinantialInstitution().getCurrency().getDecimalPlacesForCents();
+
+        if (!TreasuryConstants.isPositive(getCreditedNetExemptedAmount())
+                || getCreditedNetExemptedAmount().scale() > scaleToValidate) {
             throw new TreasuryDomainException("error.CreditTreasuryExemption.creditedNetExemptedAmount.invalid");
         }
 

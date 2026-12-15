@@ -225,6 +225,11 @@ public class CreditEntry extends CreditEntry_Base {
             throw new TreasuryDomainException("error.CreditEntry.splitCreditEntry.finantialDocument.not.preparing");
         }
 
+        BigDecimal rationalVatRate = TreasuryConstants.divide(getVat().getTaxRate(), TreasuryConstants.HUNDRED_PERCENT);
+        int scaleToUse = TreasuryConstants.isPositive(
+                rationalVatRate) ? InvoiceEntry.UNIT_PRICE_SCALE : getDebtAccount().getFinantialInstitution().getCurrency()
+                .getDecimalPlacesForCents();
+
         BigDecimal oldNetAmount = getNetAmount();
         BigDecimal oldAmountWithVat = getAmountWithVat();
 
@@ -236,15 +241,15 @@ public class CreditEntry extends CreditEntry_Base {
         newCreditNote.setCertificationOriginDocumentReference(getCreditNote().getCertificationOriginDocumentReference());
         newCreditNote.setCloseDate(getCreditNote().getCloseDate());
 
-        // TODO: Check if precision is lost in cents
+        // The amountPerUnit should be truncated to fewer decimal places
         BigDecimal unitAmountOfNewCreditEntry = Currency.getValueWithScale(TreasuryConstants.divide(
-                TreasuryConstants.divide(amountWithVatOfNewCreditEntry,
-                        BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))), getQuantity()));
+                        TreasuryConstants.divide(amountWithVatOfNewCreditEntry,
+                                BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))), getQuantity()),
+                InvoiceEntry.UNIT_PRICE_SCALE);
 
-        // TODO: the amountPerUnit should be truncated to fewer decimal places?
-        BigDecimal openUnitAmountOfThisCreditEntry = TreasuryConstants.divide(
+        BigDecimal openUnitAmountOfThisCreditEntry = Currency.getValueWithScale(TreasuryConstants.divide(
                 TreasuryConstants.divide(getOpenAmount(), BigDecimal.ONE.add(TreasuryConstants.rationalVatRate(this))),
-                getQuantity());
+                getQuantity()), InvoiceEntry.UNIT_PRICE_SCALE);
 
         BigDecimal newOpenUnitAmountOfThisCreditEntry = openUnitAmountOfThisCreditEntry.subtract(unitAmountOfNewCreditEntry);
 
@@ -253,7 +258,7 @@ public class CreditEntry extends CreditEntry_Base {
 
         Map<TreasuryExemption, BigDecimal> exemptionsMapForCurrentCreditEntry = getCreditedExemptionsMap().entrySet().stream()
                 .collect(Collectors.toMap(e -> e.getKey(), e -> Currency.getValueWithScale(
-                        TreasuryConstants.defaultScale(e.getValue()).multiply(ratioBetweenOldAndNewAmounts))));
+                        TreasuryConstants.defaultScale(e.getValue()).multiply(ratioBetweenOldAndNewAmounts), scaleToUse)));
 
         Map<TreasuryExemption, BigDecimal> exemptionsMapForNewCreditEntry =
                 getCreditedExemptionsMap().entrySet().stream().filter(e -> {
@@ -297,15 +302,20 @@ public class CreditEntry extends CreditEntry_Base {
             newCreditEntry.getFinantialDocument().setCloseDate(SAPExporter.ERP_INTEGRATION_START_DATE.minusSeconds(1));
         }
 
-        // Ensure the netAmount before and after are equals
-        if (oldNetAmount.compareTo(getNetAmount().add(newCreditEntry.getNetAmount())) != 0) {
-            throw new IllegalStateException("error.CreditEntry.splitCreditEntry.netAmount.before.after.not.equal");
+        if (!TreasuryConstants.isPositive(rationalVatRate)) {
+            // Ensure the netAmount before and after are equals. Only check if vat rate is zero
+            if (oldNetAmount.compareTo(getNetAmount().add(newCreditEntry.getNetAmount())) != 0) {
+                throw new IllegalStateException("error.CreditEntry.splitCreditEntry.netAmount.before.after.not.equal");
+            }
         }
 
         // Ensure the amountWithVat before and after are equals
         if (oldAmountWithVat.compareTo(getAmountWithVat().add(newCreditEntry.getAmountWithVat())) != 0) {
             throw new IllegalStateException("error.CreditEntry.splitCreditEntry.amountWithVat.before.after.not.equal");
         }
+
+        checkRules();
+        newCreditEntry.checkRules();
 
         return newCreditEntry;
     }
