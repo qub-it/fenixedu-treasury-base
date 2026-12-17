@@ -60,7 +60,10 @@ import static org.fenixedu.treasury.util.TreasuryConstants.rationalVatRate;
 import static org.fenixedu.treasury.util.TreasuryConstants.treasuryBundle;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 import org.fenixedu.commons.i18n.LocalizedString;
 import org.fenixedu.treasury.domain.Currency;
@@ -191,8 +194,8 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
 
     private void transferActiveMbwayMandates() {
         this.fromDebtAccount.getMbwayMandatesSet().stream() //
-                .filter(mandate -> mandate.getState().isActive() || mandate.getState()
-                        .isWaitingAuthorization() || mandate.getState().isSuspended()).forEach(
+                .filter(mandate -> mandate.getState().isActive() || mandate.getState().isWaitingAuthorization()
+                        || mandate.getState().isSuspended()).forEach(
                         mandate -> mandate.transferMandateToOtherDebtAccount(this.destinyDebtAccount, this.debitEntriesConversionMap,
                                 this.installmentsConversionMap));
     }
@@ -254,30 +257,29 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
         }
     }
 
-    protected void transferCreditEntry(final CreditEntry invoiceEntry) {
-        FinantialEntity finantialEntity = invoiceEntry.getFinantialEntity();
+    protected void transferCreditEntry(final CreditEntry creditEntry) {
+        FinantialEntity finantialEntity = creditEntry.getFinantialEntity();
         final Series defaultSeries = Series.findUniqueDefaultSeries(finantialEntity);
         final DocumentNumberSeries settlementNoteSeries =
                 DocumentNumberSeries.find(FinantialDocumentType.findForSettlementNote(), defaultSeries);
         final DateTime now = new DateTime();
 
-        final CreditEntry creditEntry = invoiceEntry;
         final BigDecimal creditOpenAmount = creditEntry.getOpenAmount();
 
-        final String originNumber = creditEntry.getFinantialDocument() != null && invoiceEntry.getFinantialDocument()
+        final String originNumber = creditEntry.getFinantialDocument() != null && creditEntry.getFinantialDocument()
                 .isClosed() ? creditEntry.getFinantialDocument().getUiDocumentNumber() : "";
-        final DebtAccount payorDebtAccount =
-                creditEntry.getFinantialDocument() != null && ((Invoice) creditEntry.getFinantialDocument()).isForPayorDebtAccount() ? ((Invoice) creditEntry.getFinantialDocument()).getPayorDebtAccount() : null;
+        final DebtAccount payorDebtAccount = creditEntry.getFinantialDocument() != null
+                && ((Invoice) creditEntry.getFinantialDocument()).isForPayorDebtAccount() ? ((Invoice) creditEntry.getFinantialDocument()).getPayorDebtAccount() : null;
         DebitEntry regulationDebitEntry =
-                createBalanceTransferDebit(invoiceEntry.getFinantialEntity(), fromDebtAccount, now, now.toLocalDate(),
+                createBalanceTransferDebit(creditEntry.getFinantialEntity(), fromDebtAccount, now, now.toLocalDate(),
                         originNumber, creditEntry.getProduct(), creditOpenAmount, payorDebtAccount, creditEntry.getDescription(),
                         null);
 
         if (TreasurySettings.getInstance().isRestrictPaymentMixingLegacyInvoices()) {
 
-            if (creditEntry.getFinantialDocument().isExportedInLegacyERP() || (creditEntry.getFinantialDocument()
-                    .getCloseDate() != null && creditEntry.getFinantialDocument().getCloseDate()
-                    .isBefore(ERP_INTEGRATION_START_DATE))) {
+            if (creditEntry.getFinantialDocument().isExportedInLegacyERP() || (
+                    creditEntry.getFinantialDocument().getCloseDate() != null && creditEntry.getFinantialDocument().getCloseDate()
+                            .isBefore(ERP_INTEGRATION_START_DATE))) {
                 regulationDebitEntry.getFinantialDocument().setExportedInLegacyERP(true);
                 regulationDebitEntry.getFinantialDocument().setCloseDate(ERP_INTEGRATION_START_DATE.minusSeconds(1));
             }
@@ -291,9 +293,9 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
 
         if (TreasurySettings.getInstance().isRestrictPaymentMixingLegacyInvoices()) {
 
-            if (creditEntry.getFinantialDocument().isExportedInLegacyERP() || (creditEntry.getFinantialDocument()
-                    .getCloseDate() != null && creditEntry.getFinantialDocument().getCloseDate()
-                    .isBefore(ERP_INTEGRATION_START_DATE))) {
+            if (creditEntry.getFinantialDocument().isExportedInLegacyERP() || (
+                    creditEntry.getFinantialDocument().getCloseDate() != null && creditEntry.getFinantialDocument().getCloseDate()
+                            .isBefore(ERP_INTEGRATION_START_DATE))) {
                 regulationCreditEntry.getFinantialDocument().setExportedInLegacyERP(true);
                 regulationCreditEntry.getFinantialDocument().setCloseDate(ERP_INTEGRATION_START_DATE.minusSeconds(1));
             }
@@ -301,7 +303,7 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
         }
 
         final SettlementNote settlementNote =
-                SettlementNote.create(invoiceEntry.getFinantialEntity(), this.fromDebtAccount, settlementNoteSeries, now, now,
+                SettlementNote.create(creditEntry.getFinantialEntity(), this.fromDebtAccount, settlementNoteSeries, now, now,
                         null, null);
 
         if (creditEntry.getFinantialDocument().isPreparing()) {
@@ -336,12 +338,10 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
             final SettlementNote settlementNote =
                     SettlementNote.create(objectDebitNote.getFinantialEntity(), this.fromDebtAccount, settlementNumberSeries, now,
                             now, null, null);
-            for (final FinantialDocumentEntry objectEntry : objectDebitNote.getFinantialDocumentEntriesSet()) {
-                if (!isPositive(((DebitEntry) objectEntry).getOpenAmount())) {
+            for (final DebitEntry debitEntry : objectDebitNote.getDebitEntriesSet()) {
+                if (!isPositive(debitEntry.getOpenAmount())) {
                     continue;
                 }
-
-                final DebitEntry debitEntry = (DebitEntry) objectEntry;
 
                 final BigDecimal openAmount = debitEntry.getOpenAmount();
                 final BigDecimal availableCreditAmount = debitEntry.getAvailableAmountWithVatForCredit();
@@ -349,11 +349,12 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
                 DebitEntry destinyDebitEntry = null;
                 SettlementEntry destinySettlementEntry = null;
 
-                if (!debitEntry.getFinantialDocument().getDocumentNumberSeries().getSeries()
-                        .isRegulationSeries() && isGreaterOrEqualThan(availableCreditAmount, openAmount)) {
+                if (!debitEntry.getFinantialDocument().getDocumentNumberSeries().getSeries().isRegulationSeries()
+                        && isGreaterOrEqualThan(availableCreditAmount, openAmount)) {
 
-                    final BigDecimal openAmountWithoutVat = debitEntry.getCurrency().getValueWithScale(
-                            TreasuryConstants.divide(openAmount, BigDecimal.ONE.add(rationalVatRate(debitEntry))));
+                    final BigDecimal openAmountWithoutVat = Currency.getValueWithScale(
+                            TreasuryConstants.divide(openAmount, BigDecimal.ONE.add(rationalVatRate(debitEntry))),
+                            InvoiceEntry.UNIT_PRICE_SCALE);
                     final CreditEntry newCreditEntry =
                             debitEntry.createCreditEntry(now, debitEntry.getDescription(), null, null, openAmountWithoutVat, null,
                                     null, Collections.emptyMap());
@@ -427,8 +428,9 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
     }
 
     private DebitEntry createDestinyDebitEntry(final DebitNote destinyDebitNote, final DebitEntry debitEntry) {
-        final BigDecimal openAmountWithoutVat =
-                TreasuryConstants.divide(debitEntry.getOpenAmount(), BigDecimal.ONE.add(rationalVatRate(debitEntry)));
+        final BigDecimal openAmountWithoutVat = Currency.getValueWithScale(
+                TreasuryConstants.divide(debitEntry.getOpenAmount(), BigDecimal.ONE.add(rationalVatRate(debitEntry))),
+                InvoiceEntry.UNIT_PRICE_SCALE);
 
         final DebitEntry newDebitEntry =
                 DebitEntry.create(debitEntry.getFinantialEntity(), this.destinyDebtAccount, debitEntry.getTreasuryEvent(),
@@ -520,7 +522,8 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
                 CreditNote.create(finantialEntity, debtAccount, numberSeries, payorDebtAccount, documentDate, originNumber);
 
         final BigDecimal amountWithoutVat = Currency.getValueWithScale(TreasuryConstants.divide(amountWithVat,
-                TreasuryConstants.divide(transferVat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT).add(BigDecimal.ONE)));
+                        TreasuryConstants.divide(transferVat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT).add(BigDecimal.ONE)),
+                InvoiceEntry.UNIT_PRICE_SCALE);
 
         CreditEntry entry =
                 CreditEntry.create(finantialEntity, creditNote, entryDescription, product, transferVat, amountWithoutVat,
@@ -554,7 +557,8 @@ public class StandardBalanceTransferServiceForSAPAndSINGAP implements BalanceTra
                 new DateTime().toLocalDate(), originNumber, Collections.emptyMap(), null, null);
 
         final BigDecimal amountWithoutVat = Currency.getValueWithScale(TreasuryConstants.divide(amountWithVat,
-                TreasuryConstants.divide(transferVat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT).add(BigDecimal.ONE)));
+                        TreasuryConstants.divide(transferVat.getTaxRate(), TreasuryConstants.HUNDRED_PERCENT).add(BigDecimal.ONE)),
+                InvoiceEntry.UNIT_PRICE_SCALE);
 
         return DebitEntry.create(finantialEntity, debtAccount, null, transferVat, amountWithoutVat, dueDate, Maps.newHashMap(),
                 product, entryDescription, BigDecimal.ONE, interestRate, entryDate, false, false, debitNote);
