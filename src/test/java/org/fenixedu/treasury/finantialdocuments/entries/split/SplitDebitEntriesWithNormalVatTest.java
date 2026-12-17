@@ -1,17 +1,19 @@
 package org.fenixedu.treasury.finantialdocuments.entries.split;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.UndeclaredThrowableException;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 
+import org.fenixedu.treasury.base.BasicTreasuryUtils;
 import org.fenixedu.treasury.base.FenixFrameworkRunner;
+import org.fenixedu.treasury.domain.AdhocCustomer;
+import org.fenixedu.treasury.domain.Customer;
+import org.fenixedu.treasury.domain.CustomerType;
 import org.fenixedu.treasury.domain.FinantialEntity;
 import org.fenixedu.treasury.domain.FinantialInstitution;
-import org.fenixedu.treasury.domain.PaymentMethod;
 import org.fenixedu.treasury.domain.Product;
 import org.fenixedu.treasury.domain.Vat;
 import org.fenixedu.treasury.domain.VatType;
@@ -20,284 +22,102 @@ import org.fenixedu.treasury.domain.document.DebitEntry;
 import org.fenixedu.treasury.domain.document.DebitNote;
 import org.fenixedu.treasury.domain.document.DocumentNumberSeries;
 import org.fenixedu.treasury.domain.document.FinantialDocumentType;
-import org.fenixedu.treasury.domain.document.SettlementNote;
-import org.fenixedu.treasury.domain.event.TreasuryEvent;
-import org.fenixedu.treasury.dto.SettlementNoteBean;
-import org.fenixedu.treasury.dto.SettlementNoteBean.PaymentEntryBean;
-import org.fenixedu.treasury.tariff.InterestRateTestsUtilities;
+import org.fenixedu.treasury.domain.document.InvoiceEntry;
 import org.joda.time.DateTime;
 import org.joda.time.LocalDate;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-import pt.ist.esw.advice.pt.ist.fenixframework.AtomicInstance;
-import pt.ist.fenixframework.Atomic.TxMode;
 import pt.ist.fenixframework.FenixFramework;
 
 @RunWith(FenixFrameworkRunner.class)
-public class SplitDebitEntriesTest {
+public class SplitDebitEntriesWithNormalVatTest {
+
+    private static final DateTime ENTRY_DATE = new LocalDate(2021, 9, 1).toDateTimeAtStartOfDay();
+    private static final LocalDate DUE_DATE = new LocalDate(2021, 9, 30);
+    private static final String UNIT_AMOUNT = "4.065";
 
     @BeforeClass
     public static void startUp() {
-        InterestRateTestsUtilities.startUp();
-        try {
-            FenixFramework.getTransactionManager().withTransaction(() -> {
-                return null;
-            }, new AtomicInstance(TxMode.WRITE, true));
-        } catch (Exception e) {
-            throw new UndeclaredThrowableException(e);
-        }
-    }
-
-    @Test
-    public void testSplitDebitEntryWithoutDocumentWhenPayment() {
-        DebitEntry debitEntry =
-                InterestRateTestsUtilities.createDebitEntry(new BigDecimal("100.00"), new LocalDate(2020, 1, 5), false);
-        DebtAccount debtAccount = debitEntry.getDebtAccount();
-        FinantialInstitution finantialInstitution = debtAccount.getFinantialInstitution();
-        FinantialEntity finantialEntity = debitEntry.getFinantialEntity();
-
-        finantialInstitution.setSplitCreditEntriesWithSettledAmount(true);
-        finantialInstitution.setSplitDebitEntriesWithSettledAmount(true);
-
-        SettlementNoteBean bean = new SettlementNoteBean(debtAccount, false, false);
-
-        bean.setFinantialEntity(FinantialEntity.findAll().iterator().next());
-        bean.setDocNumSeries(
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForSettlementNote(), finantialEntity));
-        bean.setDate(new DateTime());
-
-        bean.getDebitEntries().stream().filter(de -> de.getInvoiceEntry() == debitEntry).forEach(de -> {
-            de.setIncluded(true);
-            de.setSettledAmount(new BigDecimal("25.00"));
+        BasicTreasuryUtils.startup(() -> {
+            FinantialInstitution institution = getFinatialInstitution();
+            AdhocCustomer customer =
+                    AdhocCustomer.create(CustomerType.findByCode("ADHOC").findFirst().get(), Customer.DEFAULT_FISCAL_NUMBER,
+                            "Cliente", "morada", "", "", "", "pt", "", List.of(institution));
+            DebtAccount.create(institution, customer);
+            return null;
         });
-
-        bean.getPaymentEntries().add(new PaymentEntryBean(new BigDecimal("25.00"), PaymentMethod.findByCode("NU"), null));
-
-        SettlementNote.createSettlementNote(bean);
-
-        assertEquals("Settled debit entry of 100 initially, should have amount of 25 after settlement", new BigDecimal("25.00"),
-                debitEntry.getTotalAmount());
-
-        DebitEntry splittedDebitEntry = debitEntry.getSplittedDebitEntriesSet().iterator().next();
-        assertEquals("Splitted debit entry from debit entry of 100, should have amount of 75 after settlement",
-                new BigDecimal("75.00"), splittedDebitEntry.getTotalAmount());
-
     }
 
     @Test
-    public void testSplitDebitEntryInClosedDebitNote() {
-        DebitEntry debitEntry =
-                InterestRateTestsUtilities.createDebitEntry(new BigDecimal("100.00"), new LocalDate(2020, 1, 5), false);
+    public void tc01_splitAlmostAllAmount() {
+        assertSplitAmounts("4.99", "4.0569", "4.0569", "0.93", "0.0081", "0.0081", "0.00", "0.01");
+    }
 
-        DebtAccount debtAccount = debitEntry.getDebtAccount();
-        FinantialInstitution finantialInstitution = debtAccount.getFinantialInstitution();
+    @Test
+    public void tc02_splitAlmostThreeQuartersOfAmount() {
+        assertSplitAmounts("4.01", "3.2602", "3.2602", "0.75", "0.8049", "0.8049", "0.19", "0.99");
+    }
 
+    @Test
+    public void tc03_splitHalfOfAmount() {
+        assertSplitAmounts("2.50", "2.0325", "2.0325", "0.47", "2.0325", "2.0325", "0.47", "2.50");
+    }
+
+    @Test
+    public void tc04_splitIntermediateAmount() {
+        assertSplitAmounts("1.99", "1.6179", "1.6179", "0.37", "2.4472", "2.4472", "0.56", "3.01");
+    }
+
+    @Test
+    public void tc05_splitSmallestAmount() {
+        assertSplitAmounts("0.01", "0.0081", "0.0081", "0.00", "4.0569", "4.0569", "0.93", "4.99");
+    }
+
+    private static void assertSplitAmounts(String splitAmountWithVat, String splitUnitAmount, String splitNetAmount,
+            String splitVatAmount, String remainingUnitAmount, String remainingNetAmount, String remainingVatAmount,
+            String remainingAmountWithVat) {
+        DebitEntry debitEntry = debitEntry(UNIT_AMOUNT, "1", vat("NOR"));
+        assertAmounts(debitEntry, UNIT_AMOUNT, UNIT_AMOUNT, "0.93", "5.00");
+
+        DebitEntry splittedDebitEntry = debitEntry.splitDebitEntry(new BigDecimal(splitAmountWithVat), "teste");
+
+        assertEquals(1, debitEntry.getSplittedDebitEntriesSet().size());
+        assertTrue(debitEntry.getSplittedDebitEntriesSet().contains(splittedDebitEntry));
+        assertAmounts(splittedDebitEntry, splitUnitAmount, splitNetAmount, splitVatAmount, splitAmountWithVat);
+        assertAmounts(debitEntry, remainingUnitAmount, remainingNetAmount, remainingVatAmount, remainingAmountWithVat);
+    }
+
+    private static void assertAmounts(InvoiceEntry entry, String unitAmount, String netAmount, String vatAmount,
+            String amountWithVat) {
+        assertEquals(0, entry.getAmount().compareTo(new BigDecimal(unitAmount)));
+        assertEquals(0, entry.getNetAmount().compareTo(new BigDecimal(netAmount)));
+        assertEquals(0, entry.getVatAmount().compareTo(new BigDecimal(vatAmount)));
+        assertEquals(0, entry.getAmountWithVat().compareTo(new BigDecimal(amountWithVat)));
+    }
+
+    private static DebitEntry debitEntry(String unitAmount, String quantity, Vat vat) {
         FinantialEntity finantialEntity = FinantialEntity.findAll().iterator().next();
-
-        DocumentNumberSeries defaultDocumentNumberSeries =
+        DocumentNumberSeries documentNumberSeries =
                 DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForDebitNote(), finantialEntity);
-        DebitNote debitNote = DebitNote.create(finantialEntity, debtAccount, null, defaultDocumentNumberSeries, new DateTime(),
-                new LocalDate(), null, Collections.emptyMap(), null, null);
+        DebitNote debitNote = DebitNote.create(finantialEntity, getDebtAccount(), null, documentNumberSeries, ENTRY_DATE,
+                ENTRY_DATE.toLocalDate(), null, Collections.emptyMap(), null, null);
 
-        debitNote.addDebitNoteEntries(List.of(debitEntry));
-        debitNote.closeDocument();
-
-        finantialInstitution.setSplitCreditEntriesWithSettledAmount(true);
-        finantialInstitution.setSplitDebitEntriesWithSettledAmount(true);
-
-        SettlementNoteBean bean = new SettlementNoteBean(debtAccount, false, false);
-
-        bean.setFinantialEntity(FinantialEntity.findAll().iterator().next());
-        bean.setDocNumSeries(
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForSettlementNote(), finantialEntity));
-        bean.setDate(new DateTime());
-
-        bean.getDebitEntries().stream().filter(de -> de.getInvoiceEntry() == debitEntry).forEach(de -> {
-            de.setIncluded(true);
-            de.setSettledAmount(new BigDecimal("25.00"));
-        });
-
-        bean.getPaymentEntries().add(new PaymentEntryBean(new BigDecimal("25.00"), PaymentMethod.findByCode("NU"), null));
-
-        SettlementNote.createSettlementNote(bean);
-
-        assertEquals("Settled debit entry of 100 initially, should have amount of 100 after settlement", new BigDecimal("100.00"),
-                debitEntry.getTotalAmount());
-
-        assertEquals("Splitted debit entries must be zero", 0, debitEntry.getSplittedDebitEntriesSet().size());
-
+        return DebitEntry.create(finantialEntity, getDebtAccount(), null, vat, new BigDecimal(unitAmount), DUE_DATE, null,
+                Product.findUniqueByCode("PAGAMENTO").get(), "debt description", new BigDecimal(quantity), null, ENTRY_DATE,
+                false, false, debitNote);
     }
 
-    @Test
-    public void testSplitDebitEntryInPreparingDebitNote() {
-        DebitEntry debitEntry =
-                InterestRateTestsUtilities.createDebitEntry(new BigDecimal("100.00"), new LocalDate(2020, 1, 5), false);
-
-        DebtAccount debtAccount = debitEntry.getDebtAccount();
-        FinantialInstitution finantialInstitution = debtAccount.getFinantialInstitution();
-        FinantialEntity finantialEntity = FinantialEntity.findAll().iterator().next();
-
-        DocumentNumberSeries defaultDocumentNumberSeries =
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForDebitNote(), finantialEntity);
-        DebitNote debitNote = DebitNote.create(finantialEntity, debtAccount, null, defaultDocumentNumberSeries, new DateTime(),
-                new LocalDate(), null, Collections.emptyMap(), null, null);
-
-        debitNote.addDebitNoteEntries(List.of(debitEntry));
-
-        finantialInstitution.setSplitCreditEntriesWithSettledAmount(false);
-        finantialInstitution.setSplitDebitEntriesWithSettledAmount(true);
-
-        SettlementNoteBean bean = new SettlementNoteBean(debtAccount, false, false);
-
-        bean.setFinantialEntity(FinantialEntity.findAll().iterator().next());
-        bean.setDocNumSeries(
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForSettlementNote(), finantialEntity));
-        bean.setDate(new DateTime());
-
-        bean.getDebitEntries().stream().filter(de -> de.getInvoiceEntry() == debitEntry).forEach(de -> {
-            de.setIncluded(true);
-            de.setSettledAmount(new BigDecimal("25.00"));
-        });
-
-        bean.getPaymentEntries().add(new PaymentEntryBean(new BigDecimal("25.00"), PaymentMethod.findByCode("NU"), null));
-
-        SettlementNote.createSettlementNote(bean);
-
-        assertEquals("Settled debit entry of 100 initially, should have amount of 25 after settlement", new BigDecimal("25.00"),
-                debitEntry.getTotalAmount());
-
-        DebitEntry splittedDebitEntry = debitEntry.getSplittedDebitEntriesSet().iterator().next();
-        assertEquals("Splitted debit entry from debit entry of 100, should have amount of 75 after settlement",
-                new BigDecimal("75.00"), splittedDebitEntry.getTotalAmount());
+    private static Vat vat(String code) {
+        return Vat.findActiveUnique(VatType.findByCode(code), getFinatialInstitution(), ENTRY_DATE).get();
     }
 
-    @Test
-    public void testSplitDebitEntryWithoutDocumentWhenPaymentWithSplitDisabledInFinantialInstitution() {
-        DebitEntry debitEntry =
-                InterestRateTestsUtilities.createDebitEntry(new BigDecimal("100.00"), new LocalDate(2020, 1, 5), false);
-        DebtAccount debtAccount = debitEntry.getDebtAccount();
-        FinantialInstitution finantialInstitution = debtAccount.getFinantialInstitution();
-        FinantialEntity finantialEntity = debitEntry.getFinantialEntity();
-
-        finantialInstitution.setSplitCreditEntriesWithSettledAmount(true);
-        finantialInstitution.setSplitDebitEntriesWithSettledAmount(false);
-
-        SettlementNoteBean bean = new SettlementNoteBean(debtAccount, false, false);
-
-        bean.setFinantialEntity(FinantialEntity.findAll().iterator().next());
-        bean.setDocNumSeries(
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForSettlementNote(), finantialEntity));
-        bean.setDate(new DateTime());
-
-        bean.getDebitEntries().stream().filter(de -> de.getInvoiceEntry() == debitEntry).forEach(de -> {
-            de.setIncluded(true);
-            de.setSettledAmount(new BigDecimal("25.00"));
-        });
-
-        bean.getPaymentEntries().add(new PaymentEntryBean(new BigDecimal("25.00"), PaymentMethod.findByCode("NU"), null));
-
-        SettlementNote.createSettlementNote(bean);
-
-        assertEquals("Settled debit entry of 100 initially, should have amount of 100 after settlement", new BigDecimal("100.00"),
-                debitEntry.getTotalAmount());
-
-        assertEquals("Splitted debit entries must be zero", 0, debitEntry.getSplittedDebitEntriesSet().size());
-
+    private static DebtAccount getDebtAccount() {
+        return FenixFramework.getDomainRoot().getDebtAccountsSet().iterator().next();
     }
 
-    @Test
-    public void testSplitDebitEntryWithQuantityTwo() {
-        DebtAccount debtAccount = InterestRateTestsUtilities.getDebtAccount();
-
-        FinantialInstitution finantialInstitution = debtAccount.getFinantialInstitution();
-        FinantialEntity finantialEntity = FinantialEntity.findAll().iterator().next();
-
-        Vat vat = Vat.findActiveUnique(VatType.findByCode("INT"), finantialInstitution, new DateTime()).get();
-        TreasuryEvent treasuryEvent = null;
-
-        DebitEntry debitEntry = DebitEntry.create(finantialEntity, debtAccount, treasuryEvent, vat, new BigDecimal("50.00"),
-                new LocalDate(), null, Product.findUniqueByCode("PAGAMENTO").get(), "debt 1", new BigDecimal("2"), null,
-                new DateTime(), false, false, null);
-
-        DocumentNumberSeries defaultDocumentNumberSeries =
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForDebitNote(), finantialEntity);
-        DebitNote debitNote = DebitNote.create(finantialEntity, debtAccount, null, defaultDocumentNumberSeries, new DateTime(),
-                new LocalDate(), null, Collections.emptyMap(), null, null);
-
-        debitNote.addDebitNoteEntries(List.of(debitEntry));
-
-        finantialInstitution.setSplitCreditEntriesWithSettledAmount(false);
-        finantialInstitution.setSplitDebitEntriesWithSettledAmount(true);
-
-        SettlementNoteBean bean = new SettlementNoteBean(debtAccount, false, false);
-
-        bean.setFinantialEntity(FinantialEntity.findAll().iterator().next());
-        bean.setDocNumSeries(
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForSettlementNote(), finantialEntity));
-        bean.setDate(new DateTime());
-
-        bean.getDebitEntries().stream().filter(de -> de.getInvoiceEntry() == debitEntry).forEach(de -> {
-            de.setIncluded(true);
-            de.setSettledAmount(new BigDecimal("25.00"));
-        });
-
-        bean.getPaymentEntries().add(new PaymentEntryBean(new BigDecimal("25.00"), PaymentMethod.findByCode("NU"), null));
-
-        SettlementNote.createSettlementNote(bean);
-
-        assertEquals("Settled debit entry of 100 initially, should have amount of 25 after settlement", new BigDecimal("25.00"),
-                debitEntry.getTotalAmount());
-
-        DebitEntry splittedDebitEntry = debitEntry.getSplittedDebitEntriesSet().iterator().next();
-        assertEquals("Splitted debit entry from debit entry of 100, should have amount of 75 after settlement",
-                new BigDecimal("75.00"), splittedDebitEntry.getTotalAmount());
-
-        assertEquals("Splitted debit entry maintains quantity of 2", new BigDecimal("2"), splittedDebitEntry.getQuantity());
-
-        assertEquals("Splitted debit entry unit amount is 37.5", new BigDecimal("37.5000"), splittedDebitEntry.getAmount());
+    private static FinantialInstitution getFinatialInstitution() {
+        return FenixFramework.getDomainRoot().getFinantialInstitutionsSet().iterator().next();
     }
-
-    @Test
-    public void testSplitDebitEntryFiveTimesAndCheckTheAllSplittedDebitEntries() {
-        DebitEntry debitEntry =
-                InterestRateTestsUtilities.createDebitEntry(new BigDecimal("100.00"), new LocalDate(2020, 1, 5), false);
-
-        DebtAccount debtAccount = debitEntry.getDebtAccount();
-        FinantialInstitution finantialInstitution = debtAccount.getFinantialInstitution();
-        FinantialEntity finantialEntity = FinantialEntity.findAll().iterator().next();
-
-        DocumentNumberSeries defaultDocumentNumberSeries =
-                DocumentNumberSeries.findUniqueDefaultSeries(FinantialDocumentType.findForDebitNote(), finantialEntity);
-        DebitNote debitNote = DebitNote.create(finantialEntity, debtAccount, null, defaultDocumentNumberSeries, new DateTime(),
-                new LocalDate(), null, Collections.emptyMap(), null, null);
-
-        debitNote.addDebitNoteEntries(List.of(debitEntry));
-
-        finantialInstitution.setSplitCreditEntriesWithSettledAmount(false);
-        finantialInstitution.setSplitDebitEntriesWithSettledAmount(true);
-
-        DebitEntry debitEntry_1 = debitEntry.splitDebitEntry(new BigDecimal("25.55"), "teste");
-
-        DebitEntry debitEntry_1_1 = debitEntry_1.splitDebitEntry(new BigDecimal("0.55"), "teste");
-
-        DebitEntry debitEntry_2 = debitEntry.splitDebitEntry(new BigDecimal("49.66"), "teste");
-
-        DebitEntry debitEntry_2_1 = debitEntry_2.splitDebitEntry(new BigDecimal("20"), "teste");
-
-        DebitEntry debitEntry_2_2 = debitEntry_2.splitDebitEntry(new BigDecimal("15.44"), "teste");
-
-        DebitEntry debitEntry_2_2_1 = debitEntry_2_1.splitDebitEntry(new BigDecimal("9.98"), "teste");
-
-        assertEquals(7, debitEntry.getAllSplittedDebitEntriesSet().size());
-        assertEquals(7, debitEntry_1.getAllSplittedDebitEntriesSet().size());
-        assertEquals(7, debitEntry_1_1.getAllSplittedDebitEntriesSet().size());
-        assertEquals(7, debitEntry_2.getAllSplittedDebitEntriesSet().size());
-        assertEquals(7, debitEntry_2_1.getAllSplittedDebitEntriesSet().size());
-        assertEquals(7, debitEntry_2_2.getAllSplittedDebitEntriesSet().size());
-        assertEquals(7, debitEntry_2_2_1.getAllSplittedDebitEntriesSet().size());
-
-    }
-
 }

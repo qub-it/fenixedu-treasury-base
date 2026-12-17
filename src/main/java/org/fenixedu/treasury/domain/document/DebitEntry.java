@@ -52,8 +52,6 @@
  */
 package org.fenixedu.treasury.domain.document;
 
-import static org.fenixedu.treasury.util.TreasuryConstants.rationalVatRate;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -1640,8 +1638,8 @@ public class DebitEntry extends DebitEntry_Base {
             }
         }
 
-        newDebitEntry.setNetAmount(netAmountOfNewDebitEntry);
-        newDebitEntry.setAmountWithVat(withAmountWithVatOfNewDebitEntry);
+        // newDebitEntry.setNetAmount(netAmountOfNewDebitEntry);
+        // newDebitEntry.setAmountWithVat(withAmountWithVatOfNewDebitEntry);
 
         // Reapply the exemptions but with the new amount
         for (TreasuryExemption treasuryExemption : getTreasuryExemptionsSet()) {
@@ -1657,9 +1655,11 @@ public class DebitEntry extends DebitEntry_Base {
         }
 
         setAmount(unitAmountForCurrentDebitEntry);
-        setNetAmount(netAmountOfCurrentDebitEntry);
-        setVatAmount(Currency.getValueWithScale(netAmountOfCurrentDebitEntry.multiply(rationalVatRate(this))));
-        setAmountWithVat(amountWithVatOfCurrentDebitEntry);
+        recalculateAmountValues();
+
+        // setNetAmount(netAmountOfCurrentDebitEntry);
+        // setVatAmount(Currency.getValueWithScale(netAmountOfCurrentDebitEntry.multiply(rationalVatRate(this))));
+        // setAmountWithVat(amountWithVatOfCurrentDebitEntry);
 
         // The method InvoiceEntry::recalculateAmountValues will not be called
 
