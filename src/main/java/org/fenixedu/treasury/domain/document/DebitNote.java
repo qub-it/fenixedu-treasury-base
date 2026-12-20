@@ -70,7 +70,6 @@ import org.fenixedu.treasury.domain.debt.DebtAccount;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.domain.exemption.TreasuryExemption;
 import org.fenixedu.treasury.domain.paymentcodes.SibsPaymentRequest;
-import org.fenixedu.treasury.domain.payments.PaymentRequest;
 import org.fenixedu.treasury.domain.settings.TreasurySettings;
 import org.fenixedu.treasury.domain.treasurydebtprocess.TreasuryDebtProcessMainService;
 import org.fenixedu.treasury.dto.InterestRateBean;
@@ -199,19 +198,19 @@ public class DebitNote extends DebitNote_Base {
         // VAT RECALCULATION
         //
         // TODO 2022-11-18: For now comment the following code, until we have a decision about this
-//        if (getDebtAccount().getFinantialInstitution().isInvoiceRegistrationByTreasuryCertification()) {
-//            // Recalculate the vat rates for all debit entries
-//            // This is done to avoid the case where a debit note
-//            // is closed after some time of being created
-//            // and in the meantime the VAT rate changes
-//            getDebitEntriesSet().forEach(de -> {
-//                de.setVat(
-//                        Vat.findActiveUnique(de.getVat().getVatType(), getDebtAccount().getFinantialInstitution(), new DateTime())
-//                                .get());
-//                de.setVatRate(null);
-//                de.recalculateAmountValues();
-//            });
-//        }
+        //        if (getDebtAccount().getFinantialInstitution().isInvoiceRegistrationByTreasuryCertification()) {
+        //            // Recalculate the vat rates for all debit entries
+        //            // This is done to avoid the case where a debit note
+        //            // is closed after some time of being created
+        //            // and in the meantime the VAT rate changes
+        //            getDebitEntriesSet().forEach(de -> {
+        //                de.setVat(
+        //                        Vat.findActiveUnique(de.getVat().getVatType(), getDebtAccount().getFinantialInstitution(), new DateTime())
+        //                                .get());
+        //                de.setVatRate(null);
+        //                de.recalculateAmountValues();
+        //            });
+        //        }
 
         super.closeDocument(markDocumentToExport);
 
@@ -219,9 +218,9 @@ public class DebitNote extends DebitNote_Base {
     }
 
     public boolean isManuallyIssuedDocument() {
-        return Boolean.TRUE.equals(
-                getCertificationCopyFromCertifiedDocument()) && getCertificationOriginalDocumentInvoiceSourceBillingType() == InvoiceSourceBillingType.M && Boolean.TRUE.equals(
-                getCertificationOriginalDocumentManual());
+        return Boolean.TRUE.equals(getCertificationCopyFromCertifiedDocument())
+                && getCertificationOriginalDocumentInvoiceSourceBillingType() == InvoiceSourceBillingType.M
+                && Boolean.TRUE.equals(getCertificationOriginalDocumentManual());
     }
 
     private LocalDate maxDebitEntryDueDate() {
@@ -609,8 +608,8 @@ public class DebitNote extends DebitNote_Base {
 
                 interestsCreditEntry.setInternalComments(reason);
 
-                if (TreasurySettings.getInstance()
-                        .isRestrictPaymentMixingLegacyInvoices() && interestEntry.getFinantialDocument() != null && interestEntry.getFinantialDocument()
+                if (TreasurySettings.getInstance().isRestrictPaymentMixingLegacyInvoices()
+                        && interestEntry.getFinantialDocument() != null && interestEntry.getFinantialDocument()
                         .isExportedInLegacyERP()) {
                     interestsCreditEntry.getFinantialDocument().setExportedInLegacyERP(true);
                     interestsCreditEntry.getFinantialDocument()
@@ -680,7 +679,8 @@ public class DebitNote extends DebitNote_Base {
         boolean isInvoiceRegistrationByTreasuryCertification =
                 getDebtAccount().getFinantialInstitution().isInvoiceRegistrationByTreasuryCertification();
 
-        if (!creditNoteWithCreditedNetAmountOnDebitEntries.isDocumentEmpty() && isInvoiceRegistrationByTreasuryCertification && isToCloseCreditNoteWhenCreated) {
+        if (!creditNoteWithCreditedNetAmountOnDebitEntries.isDocumentEmpty() && isInvoiceRegistrationByTreasuryCertification
+                && isToCloseCreditNoteWhenCreated) {
             creditNoteWithCreditedNetAmountOnDebitEntries.closeDocument();
         }
 
@@ -808,7 +808,7 @@ public class DebitNote extends DebitNote_Base {
             throw new TreasuryDomainException("error.DebitNote.updatePayorDebtAccount.payor.same.as.debt.account");
         }
 
-        if (getDebitEntriesSet().stream().anyMatch(entry -> entry.isInOpenPaymentPlan())) {
+        if (getDebitEntriesSet().stream().anyMatch(DebitEntry::isInOpenPaymentPlan)) {
             throw new TreasuryDomainException("error.DebitNote.updatePayorDebtAccount.debitEntry.in.active.paymentPlan");
         }
 
@@ -819,7 +819,19 @@ public class DebitNote extends DebitNote_Base {
 
         // Check if debit entries has settlement entries
         for (final DebitEntry debitEntry : this.getDebitEntriesSet()) {
-            if (debitEntry.getSettlementEntriesSet().stream().filter(s -> !s.isAnnulled()).count() > 0) {
+
+            // 2026-12-20 (#qubIT-Fenix-9892)
+            //
+            // If some debit entries are exemptions by credit, then do not allow to change the
+            // payor debt account. Otherwise, the new debit entry will not have the same
+            // amount values are the old and replaced debit entry
+            if (debitEntry.getTreasuryExemptionsSet().stream()
+                    .anyMatch(te -> te.isExemptionByCreditEntry() && !te.getCreditEntry().isAnnulled())) {
+                throw new TreasuryDomainException(
+                        "error.DebitNote.updatePayorDebtAccount.debit.entries.has.exemptions.by.creditEntry");
+            }
+
+            if (debitEntry.getSettlementEntriesSet().stream().anyMatch(s -> !s.isAnnulled())) {
                 throw new TreasuryDomainException("error.DebitNote.updatePayorDebtAccount.debit.entries.has.settlements");
             }
         }
@@ -831,9 +843,9 @@ public class DebitNote extends DebitNote_Base {
 
         if (annulSibsPaymentRequests) {
             for (DebitEntry debitEntry : this.getDebitEntriesSet()) {
-                for (PaymentRequest paymentCode : debitEntry.getSibsPaymentRequests()) {
+                for (SibsPaymentRequest paymentCode : debitEntry.getSibsPaymentRequests()) {
                     if (paymentCode.isInCreatedState() || paymentCode.isInRequestedState()) {
-                        ((SibsPaymentRequest) paymentCode).anull();
+                        paymentCode.anull();
                     }
                 }
             }
@@ -843,7 +855,7 @@ public class DebitNote extends DebitNote_Base {
     }
 
     public boolean isAbleToUpdatePayorDebtAccount() {
-        if (getDebitEntriesSet().stream().anyMatch(entry -> entry.isInOpenPaymentPlan())) {
+        if (getDebitEntriesSet().stream().anyMatch(DebitEntry::isInOpenPaymentPlan)) {
             return false;
         }
 
@@ -853,7 +865,18 @@ public class DebitNote extends DebitNote_Base {
 
         // Check if debit entries has settlement entries
         for (final DebitEntry debitEntry : this.getDebitEntriesSet()) {
-            if (debitEntry.getSettlementEntriesSet().stream().filter(s -> !s.isAnnulled()).count() > 0) {
+
+            // 2026-12-20 (#qubIT-Fenix-9892)
+            //
+            // If some debit entries are exemptions by credit, then do not allow to change the
+            // payor debt account. Otherwise, the new debit entry will not have the same
+            // amount values are the old and replaced debit entry
+            if (debitEntry.getTreasuryExemptionsSet().stream()
+                    .anyMatch(te -> te.isExemptionByCreditEntry() && !te.getCreditEntry().isAnnulled())) {
+                return false;
+            }
+
+            if (debitEntry.getSettlementEntriesSet().stream().anyMatch(s -> !s.isAnnulled())) {
                 return false;
             }
         }
@@ -866,30 +889,33 @@ public class DebitNote extends DebitNote_Base {
             throw new TreasuryDomainException("error.DebitNote.anullAndCopyDebitNote.copy.only.on.closed.debit.note");
         }
 
+        // The total amount and the number of entries of the original debit note are captured before the annulment,
+        // because the annulment must not be taken into account to check if the copy is faithful
+        final int entriesCount = getFinantialDocumentEntriesSet().size();
+        final BigDecimal oldTotalAmount = getTotalAmount();
+
         final DebitNote newDebitNote =
                 DebitNote.create(getFinantialEntity(), getDebtAccount(), null, getDocumentNumberSeries(), new DateTime(),
                         new LocalDate(), getOriginDocumentNumber(), Collections.emptyMap(), null, null);
 
         newDebitNote.setOriginDocumentNumber(getOriginDocumentNumber());
-        for (final FinantialDocumentEntry finantialDocumentEntry : getFinantialDocumentEntriesSet()) {
-            final DebitEntry debitEntry = (DebitEntry) finantialDocumentEntry;
-
-            DebitEntry newDebitEntry =
-                    DebitEntry.create(debitEntry.getFinantialEntity(), debitEntry.getDebtAccount(), debitEntry.getTreasuryEvent(),
-                            debitEntry.getVat(), debitEntry.getAmount().add(debitEntry.getNetExemptedAmount()),
-                            debitEntry.getDueDate(), debitEntry.getPropertiesMap(), debitEntry.getProduct(),
-                            debitEntry.getDescription(), debitEntry.getQuantity(), debitEntry.getInterestRate(),
-                            debitEntry.getEntryDateTime(), debitEntry.isAcademicalActBlockingSuspension(),
-                            debitEntry.isBlockAcademicActsOnDebt(), newDebitNote);
-
-            DebitEntry.applyAdditionalRelationConnectionsOfDebitEntry(debitEntry, newDebitEntry);
-
-            debitEntry.getTreasuryExemptionsSet().forEach(
-                    treasuryExemption -> TreasuryExemption.create(treasuryExemption.getTreasuryExemptionType(),
-                            treasuryExemption.getReason(), treasuryExemption.getNetAmountToExempt(), newDebitEntry));
-        }
+        getDebitEntriesSet().forEach(de -> de.createCopy(newDebitNote));
 
         anullDebitNoteWithCreditNote(reason, false);
+
+        if (entriesCount != newDebitNote.getFinantialDocumentEntriesSet().size()) {
+            throw new IllegalStateException(String.format(
+                    "The copy of the debit note [%s] has %d entries, but the original debit note [%s] has %d entries",
+                    newDebitNote.getExternalId(), newDebitNote.getFinantialDocumentEntriesSet().size(), getExternalId(),
+                    entriesCount));
+        }
+
+        final BigDecimal newtTotalAmount = newDebitNote.getTotalAmount();
+
+        if (!TreasuryConstants.isEqual(oldTotalAmount, newtTotalAmount)) {
+            throw new IllegalStateException(
+                    "The copy of the debit note [%s] has a different amount".formatted(newDebitNote.getExternalId()));
+        }
 
         return newDebitNote;
     }
