@@ -70,7 +70,6 @@ import org.fenixedu.treasury.domain.debt.DebtAccount;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.domain.exemption.TreasuryExemption;
 import org.fenixedu.treasury.domain.paymentcodes.SibsPaymentRequest;
-import org.fenixedu.treasury.domain.payments.PaymentRequest;
 import org.fenixedu.treasury.domain.settings.TreasurySettings;
 import org.fenixedu.treasury.domain.treasurydebtprocess.TreasuryDebtProcessMainService;
 import org.fenixedu.treasury.dto.InterestRateBean;
@@ -820,6 +819,12 @@ public class DebitNote extends DebitNote_Base {
 
         // Check if debit entries has settlement entries
         for (final DebitEntry debitEntry : this.getDebitEntriesSet()) {
+
+            // 2026-12-20 (#qubIT-Fenix-9892)
+            //
+            // If some debit entries are exemptions by credit, then do not allow to change the
+            // payor debt account. Otherwise, the new debit entry will not have the same
+            // amount values are the old and replaced debit entry
             if (debitEntry.getTreasuryExemptionsSet().stream()
                     .anyMatch(te -> te.isExemptionByCreditEntry() && !te.getCreditEntry().isAnnulled())) {
                 throw new TreasuryDomainException(
@@ -838,9 +843,9 @@ public class DebitNote extends DebitNote_Base {
 
         if (annulSibsPaymentRequests) {
             for (DebitEntry debitEntry : this.getDebitEntriesSet()) {
-                for (PaymentRequest paymentCode : debitEntry.getSibsPaymentRequests()) {
+                for (SibsPaymentRequest paymentCode : debitEntry.getSibsPaymentRequests()) {
                     if (paymentCode.isInCreatedState() || paymentCode.isInRequestedState()) {
-                        ((SibsPaymentRequest) paymentCode).anull();
+                        paymentCode.anull();
                     }
                 }
             }
@@ -860,6 +865,12 @@ public class DebitNote extends DebitNote_Base {
 
         // Check if debit entries has settlement entries
         for (final DebitEntry debitEntry : this.getDebitEntriesSet()) {
+
+            // 2026-12-20 (#qubIT-Fenix-9892)
+            //
+            // If some debit entries are exemptions by credit, then do not allow to change the
+            // payor debt account. Otherwise, the new debit entry will not have the same
+            // amount values are the old and replaced debit entry
             if (debitEntry.getTreasuryExemptionsSet().stream()
                     .anyMatch(te -> te.isExemptionByCreditEntry() && !te.getCreditEntry().isAnnulled())) {
                 return false;

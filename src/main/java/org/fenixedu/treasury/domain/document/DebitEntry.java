@@ -148,6 +148,7 @@ public class DebitEntry extends DebitEntry_Base {
         return c != 0 ? c : o1.getExternalId().compareTo(o2.getExternalId());
     };
 
+    // TODO Summing and multiplying the comparators is wrong. This must be fixed
     public static final Comparator<DebitEntry> COMPARE_DEBIT_ENTRY_IN_SAME_PAYMENT_PLAN = (m1, m2) -> {
         boolean m1IsInterest = m1.getDebitEntry() != null;
         boolean m1IsEmolument = m1.getEmolumentPaymentPlan() != null && m1.getEmolumentPaymentPlan().getState().isOpen();
