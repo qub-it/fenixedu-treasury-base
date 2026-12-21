@@ -55,7 +55,13 @@ package org.fenixedu.treasury.domain.event;
 import static org.fenixedu.treasury.util.TreasuryConstants.treasuryBundleI18N;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -68,6 +74,7 @@ import org.fenixedu.treasury.domain.document.DebitEntry;
 import org.fenixedu.treasury.domain.document.DebitNote;
 import org.fenixedu.treasury.domain.document.DocumentNumberSeries;
 import org.fenixedu.treasury.domain.document.FinantialDocumentType;
+import org.fenixedu.treasury.domain.document.InvoiceEntry;
 import org.fenixedu.treasury.domain.document.SettlementNote;
 import org.fenixedu.treasury.domain.exceptions.TreasuryDomainException;
 import org.fenixedu.treasury.domain.exemption.TreasuryExemption;
@@ -416,9 +423,9 @@ public abstract class TreasuryEvent extends TreasuryEvent_Base {
 
         return CreditEntry.findActive(this).filter(c -> c.getDebitEntry() != null)
                 .filter(c -> c.getDebitEntry().getProduct() == interestProduct)
-                .filter(c -> product == null || (c.getDebitEntry().getDebitEntry() != null && c.getDebitEntry().getDebitEntry()
-                        .getProduct() == product)).map(c -> c.getAmountWithVat()).reduce((a, b) -> a.add(b))
-                .orElse(BigDecimal.ZERO);
+                .filter(c -> product == null || (c.getDebitEntry().getDebitEntry() != null
+                        && c.getDebitEntry().getDebitEntry().getProduct() == product)).map(c -> c.getAmountWithVat())
+                .reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO);
     }
 
     public BigDecimal getPayedAmount() {
@@ -435,6 +442,14 @@ public abstract class TreasuryEvent extends TreasuryEvent_Base {
         return TreasuryConstants.isPositive(result) ? result : BigDecimal.ZERO;
     }
 
+    public BigDecimal getRemainingAmountToPayInDue() {
+        return DebitEntry.findActive(this) //
+                .filter(DebitEntry::isInDebt) //
+                .filter(de -> de.isDueDateExpired(new LocalDate())) //
+                .map(InvoiceEntry::getOpenAmount) //
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     public BigDecimal getRemainingAmountToPay(final Product product) {
         BigDecimal result = BigDecimal.ZERO;
 
@@ -443,6 +458,14 @@ public abstract class TreasuryEvent extends TreasuryEvent_Base {
         }
 
         return TreasuryConstants.isPositive(result) ? result : BigDecimal.ZERO;
+    }
+
+    public BigDecimal getRemainingAmountToPayInDue(final Product product) {
+        return DebitEntry.findActive(this, product) //
+                .filter(DebitEntry::isInDebt) //
+                .filter(de -> de.isDueDateExpired(new LocalDate())) //
+                .map(InvoiceEntry::getOpenAmount) //
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public BigDecimal getNetExemptedAmount() {
